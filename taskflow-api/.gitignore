@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.local
+
+# Prisma
+# 注意：migrations 是数据库结构的版本历史，必须提交，不要忽略
+prisma/dev.db*
+.prisma/
+
+# Logs
+*.log
+npm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test
+coverage/
+
+# Temp
+.npm-cache/
+*.tmp

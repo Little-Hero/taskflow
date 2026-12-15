@@ -1,0 +1,46 @@
+// Prisma Schema — 阶段一版本（标准 Prisma 7 风格）
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ===== 用户表 =====
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  passwordHash String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关系：一个用户拥有多个任务
+  tasks Task[]
+}
+
+// ===== 任务表 =====
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  // 任务状态枚举：TODO / IN_PROGRESS / DONE
+  status      TaskStatus @default(TODO)
+
+  // 外键 + 索引：按 ownerId 查询任务列表是最高频操作
+  ownerId     String
+  owner       User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // 索引：ownerId 单列 —— 阶段一最高频查询是 WHERE ownerId = ?
+  @@index([ownerId])
+}
+
+// ===== 任务状态枚举 =====
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
