@@ -1,6 +1,11 @@
-import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
+import {
+  Injectable,
+  OnModuleInit,
+  OnModuleDestroy,
+  Logger,
+} from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 
 /**
  * PrismaService — 封装 PrismaClient 生命周期
@@ -8,7 +13,10 @@ import { PrismaPg } from "@prisma/adapter-pg";
  * 负责：应用启动时连接 DB，应用关闭时断开
  */
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+export class PrismaService
+  extends PrismaClient
+  implements OnModuleInit, OnModuleDestroy
+{
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
@@ -20,11 +28,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   async onModuleInit() {
     await this.$connect();
-    this.logger.log("Prisma connected to database ✅");
+    this.logger.log('Prisma connected to database ✅');
   }
 
   async onModuleDestroy() {
     await this.$disconnect();
-    this.logger.log("Prisma disconnected from database ✅");
+    this.logger.log('Prisma disconnected from database ✅');
   }
 }

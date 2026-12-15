@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { RedisModule } from './redis/redis.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { TaskModule } from './task/task.module.js';
 
@@ -17,6 +18,8 @@ import { TaskModule } from './task/task.module.js';
     }),
     // Prisma（全局模块，任何地方可注入）
     PrismaModule,
+    // Redis 缓存（全局模块，连接失败自动降级）
+    RedisModule,
     // 认证模块
     AuthModule,
     // 任务模块

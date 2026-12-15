@@ -14,6 +14,13 @@ const email = ref('')
 const password = ref('')
 const errorMessage = ref('')
 const loading = ref(false)
+const testUserList = ref([
+  { name: 'test@taskflow.dev', pass: 'Test1234' },
+  { name: 'you@gmail.com', pass: 'Pass1234' },
+  { name: 'you1@gmail.com', pass: 'Pass1234' },
+  { name: 'you@test.com', pass: 'Pass1234' },
+  { name: 'user@test.com', pass: 'Pass1234' },
+])
 
 async function handleSubmit() {
   errorMessage.value = ''
@@ -39,6 +46,11 @@ async function handleSubmit() {
   } finally {
     loading.value = false
   }
+}
+
+const fill = (item: any) => {
+  email.value = item.name
+  password.value = item.pass
 }
 </script>
 
@@ -78,7 +90,10 @@ async function handleSubmit() {
 
       <p class="auth-footer">还没有账号？<RouterLink to="/register">去注册</RouterLink></p>
 
-      <p class="auth-hint">测试账号：test@taskflow.dev / Test1234</p>
+      <p class="auth-hint">测试账号：</p>
+      <p class="auth-hint" v-for="item in testUserList" :key="item.name" @click="fill(item)">
+        {{ item.name }} / {{ item.pass }}
+      </p>
     </form>
   </div>
 </template>
