@@ -176,19 +176,13 @@ function handleLogout() {
       <ul v-else class="task-list">
         <li v-for="task in tasks" :key="task.id" class="task-item">
           <div class="task-main">
-            <p class="task-title" :class="{ done: task.status === 'DONE' }">{{ task.title }}</p>
+            <p class="task-title" :class="{ done: task.status === 'DONE' }">
+              <span>{{ task.title }}</span>
+            </p>
             <p v-if="task.description" class="task-desc">{{ task.description }}</p>
-          </div>
 
-          <select
-            class="control status-select"
-            :value="task.status"
-            @change="onStatusChange(task, $event)"
-          >
-            <option v-for="item in STATUS_OPTIONS" :key="item.value" :value="item.value">
-              {{ item.label }}
-            </option>
-          </select>
+          </div>
+              <span>{{ task.statusText }}</span>
 
           <div class="task-actions">
             <button class="btn-ghost" type="button" @click="openEdit(task)">编辑</button>

@@ -16,7 +16,8 @@ export interface Task {
   id: string
   title: string
   description: string | null
-  status: TaskStatus
+  status: TaskStatus,
+  statusText?: string,
   ownerId: string
   createdAt: string
   updatedAt: string

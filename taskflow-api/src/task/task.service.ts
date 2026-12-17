@@ -9,7 +9,22 @@ import { RedisService } from '../redis/redis.service.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
 import { QueryTaskDto } from './dto/query-task.dto.js';
-import type { Task } from '@prisma/client';
+import type { Task, TaskStatus } from '@prisma/client';
+
+/**
+ * 转换stauts状态码为文本
+ */
+const STATUS_TEXT: Record<TaskStatus, string> = {
+  TODO: '待办',
+  IN_PROGRESS: '进行中',
+  DONE: '已完成',
+};
+
+export type TaskWithStatusText = Task & { statusText: string };
+
+function withStatusText(task: Task): TaskWithStatusText {
+  return { ...task, statusText: STATUS_TEXT[task.status] };
+}
 
 /** 任务列表查询结果（同时用作缓存值结构） */
 export interface TaskListResult {
@@ -103,7 +118,7 @@ export class TaskService {
     ]);
 
     const result: TaskListResult = {
-      items,
+      items: items.map(withStatusText),
       pagination: {
         page,
         limit,
@@ -133,7 +148,7 @@ export class TaskService {
       throw new ForbiddenException('无权访问该任务');
     }
 
-    return task;
+    return withStatusText(task);
   }
 
   /**
