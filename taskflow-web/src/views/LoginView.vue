@@ -14,7 +14,13 @@ const email = ref('')
 const password = ref('')
 const errorMessage = ref('')
 const loading = ref(false)
-const testUserList = ref([
+// 测试账号结构
+interface TestUser {
+  name: string
+  pass: string
+}
+
+const testUserList = ref<TestUser[]>([
   { name: 'test@taskflow.dev', pass: 'Test1234' },
   { name: 'you@gmail.com', pass: 'Pass1234' },
   { name: 'you1@gmail.com', pass: 'Pass1234' },
@@ -48,7 +54,7 @@ async function handleSubmit() {
   }
 }
 
-const fill = (item: any) => {
+const fill = (item: TestUser) => {
   email.value = item.name
   password.value = item.pass
 }
