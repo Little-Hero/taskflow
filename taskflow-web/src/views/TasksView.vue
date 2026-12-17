@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as taskApi from '@/api/tasks'
+import * as utilsApi from '@/api/utils'
 import TaskFormDialog from '@/components/TaskFormDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { extractApiError } from '@/utils/error'
@@ -24,11 +25,11 @@ const actionError = ref('')
 const dialogVisible = ref(false)
 const editingTask = ref<Task | null>(null)
 
-const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
+const STATUS_OPTIONS = ref<utilsApi.TaskStatusOption[]>([
   { value: 'TODO', label: '待办' },
   { value: 'IN_PROGRESS', label: '进行中' },
   { value: 'DONE', label: '已完成' },
-]
+])
 
 async function loadTasks() {
   loading.value = true
@@ -49,6 +50,20 @@ async function loadTasks() {
   }
 }
 
+/** 从后端拉状态字典填充下拉选项，失败则保留初始默认值 */
+async function loadEnums() {
+  try {
+    const enums = await utilsApi.fetchTaskEnums()
+    // 后端返回数组本身就是选项顺序，直接映射
+    STATUS_OPTIONS.value = enums.statuses.map((item: utilsApi.TaskStatusOption) => ({
+      value: item.value,
+      label: item.label,
+    }))
+  } catch {
+    // 失败时静默，保留初始硬编码作为 fallback
+  }
+}
+
 onMounted(async () => {
   // 刷新页面后补全用户信息（token 失效时由拦截器跳登录）
   if (!auth.user) {
@@ -58,6 +73,7 @@ onMounted(async () => {
       // 401 已由 http 拦截器统一处理
     }
   }
+  loadEnums() // 先拉字典，再加载任务
   await loadTasks()
 })
 
@@ -180,9 +196,17 @@ function handleLogout() {
               <span>{{ task.title }}</span>
             </p>
             <p v-if="task.description" class="task-desc">{{ task.description }}</p>
-
           </div>
-              <span>{{ task.statusText }}</span>
+
+          <select
+            class="control status-select"
+            :value="task.status"
+            @change="onStatusChange(task, $event)"
+          >
+            <option v-for="item in STATUS_OPTIONS" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </option>
+          </select>
 
           <div class="task-actions">
             <button class="btn-ghost" type="button" @click="openEdit(task)">编辑</button>

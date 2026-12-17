@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  UnprocessableEntityException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -9,26 +10,28 @@ import { RedisService } from '../redis/redis.service.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
 import { QueryTaskDto } from './dto/query-task.dto.js';
+import {
+  canTransition,
+  buildTransitionErrorMessage,
+  TASK_STATUS_DICT,
+} from './task.constants.js';
 import type { Task, TaskStatus } from '@prisma/client';
 
-/**
- * 转换stauts状态码为文本
- */
-const STATUS_TEXT: Record<TaskStatus, string> = {
-  TODO: '待办',
-  IN_PROGRESS: '进行中',
-  DONE: '已完成',
+/** 任务视图模型 — 后端附加中文 label，前端不必再硬编码 */
+export type TaskWithStatusText = Task & {
+  statusText: string;
+  statusColor?: string;
 };
 
-export type TaskWithStatusText = Task & { statusText: string };
-
-function withStatusText(task: Task): TaskWithStatusText {
-  return { ...task, statusText: STATUS_TEXT[task.status] };
+/** 把 Prisma Task 转成带中文状态的视图模型 */
+function withStatusMeta(task: Task): TaskWithStatusText {
+  const meta = TASK_STATUS_DICT[task.status];
+  return { ...task, statusText: meta.label, statusColor: meta.color };
 }
 
 /** 任务列表查询结果（同时用作缓存值结构） */
 export interface TaskListResult {
-  items: Task[];
+  items: TaskWithStatusText[];
   pagination: {
     page: number;
     limit: number;
@@ -38,9 +41,9 @@ export interface TaskListResult {
 }
 
 /**
- * TaskService — 任务 CRUD + 权限校验
- * 权限规则：用户只能读写自己的任务；访问他人任务返回 403 Forbidden
- * 缓存策略：列表查询走 Cache-Aside，写操作后按用户维度失效
+ * TaskService — 任务 CRUD + 权限校验 + 状态流转
+ * 权限：用户只能读写自己的任务；访问他人返回 403
+ * 缓存：列表查询走 Cache-Aside，写操作后按用户维度失效
  */
 @Injectable()
 export class TaskService {
@@ -81,7 +84,7 @@ export class TaskService {
     });
     this.logger.log(`任务创建: ${task.id} (用户 ${userId})`);
     await this.invalidateListCache(userId);
-    return task;
+    return withStatusMeta(task);
   }
 
   /**
@@ -101,7 +104,6 @@ export class TaskService {
 
     // 2. 未命中 → 查询数据库
     const skip = (page - 1) * limit;
-
     const where = {
       ownerId: userId,
       ...(query.status ? { status: query.status } : {}),
@@ -118,7 +120,7 @@ export class TaskService {
     ]);
 
     const result: TaskListResult = {
-      items: items.map(withStatusText),
+      items: items.map(withStatusMeta),
       pagination: {
         page,
         limit,
@@ -138,7 +140,7 @@ export class TaskService {
   /**
    * 获取单个任务（带权限校验）
    */
-  async findOne(userId: string, taskId: string) {
+  async findOne(userId: string, taskId: string): Promise<TaskWithStatusText> {
     const task = await this.prisma.task.findUnique({ where: { id: taskId } });
 
     if (!task) {
@@ -148,15 +150,25 @@ export class TaskService {
       throw new ForbiddenException('无权访问该任务');
     }
 
-    return withStatusText(task);
+    return withStatusMeta(task);
   }
 
   /**
-   * 更新任务（带权限校验）
+   * 更新任务（带权限校验 + 状态流转校验）
+   * 只改标题/描述不动 status 时不做流转校验
    */
   async update(userId: string, taskId: string, dto: UpdateTaskDto) {
-    // 先查出任务，做权限校验
-    await this.findOne(userId, taskId);
+    // 权限校验 + 拿到当前状态
+    const current = await this.findOne(userId, taskId);
+
+    // 只在前端传了 status 且与当前不同时才校验流转
+    if (dto.status && dto.status !== current.status) {
+      if (!canTransition(current.status, dto.status as TaskStatus)) {
+        throw new UnprocessableEntityException(
+          buildTransitionErrorMessage(current.status, dto.status as TaskStatus),
+        );
+      }
+    }
 
     const task = await this.prisma.task.update({
       where: { id: taskId },
@@ -165,14 +177,13 @@ export class TaskService {
 
     this.logger.log(`任务更新: ${taskId} (用户 ${userId})`);
     await this.invalidateListCache(userId);
-    return task;
+    return withStatusMeta(task);
   }
 
   /**
    * 删除任务（带权限校验）
    */
   async remove(userId: string, taskId: string) {
-    // 先查出任务，做权限校验
     await this.findOne(userId, taskId);
 
     await this.prisma.task.delete({ where: { id: taskId } });
