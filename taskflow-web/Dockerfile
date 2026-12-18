@@ -13,7 +13,7 @@
 # ============================================================================
 
 # ----------------------------------------------------------------------------
-# 阶段一：build — npm ci + vite build
+# 阶段一：build — 装依赖 + vite build
 # ----------------------------------------------------------------------------
 FROM node:22-alpine AS build
 
@@ -29,7 +29,14 @@ COPY package.json package-lock.json ./
 # "Cannot find native binding ... Cannot find module 'rollup-linux-x64-gnu'"。
 # （npm 已知问题：https://github.com/npm/cli/issues/4828）
 # 删掉 lock，让 npm 在 Linux 容器内按当前平台重新解析依赖，装上正确的原生包。
-RUN rm -f package-lock.json && npm install --no-audit --no-fund
+#
+# 同时指定国内镜像源：容器内没有你本地的 .npmrc，默认会走 registry.npmjs.org，
+# 国内服务器拉整套 vite 依赖很容易超时。需要时可用 --build-arg NPM_REGISTRY=... 覆盖。
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+RUN npm config set registry $NPM_REGISTRY \
+    && rm -f package-lock.json \
+    && npm install --no-audit --no-fund \
+    && npm cache clean --force
 
 # 再拷源码 + 构建配置
 # 注意 index.html 必须在根目录，Vite build 时会扫描它
