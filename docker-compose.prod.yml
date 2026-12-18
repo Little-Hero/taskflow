@@ -1,0 +1,148 @@
+# ============================================================================
+# docker-compose.prod.yml —— TaskFlow 生产环境编排
+# ============================================================================
+#
+# 这一份只用于"真正部署到腾讯云主机"。本地开发继续用你原来的方式
+# （分别跑 Nest 和 Vite，各自连本地 Docker 起的 PG/Redis）。
+#
+# 启动顺序的关键设计：
+#   web 只暴露 80 端口（对外唯一入口），api/db/redis 只在 Docker 内网互通
+#   用 depends_on + condition: service_healthy 保证：
+#     - db 先起来并通过 pg_isready 才让 api 启动
+#     - redis 先起来并通过 PING 才让 api 启动
+#     - api 先起来才让 web 启动
+#   这比单纯 depends_on 更稳 —— depends_on 只保证容器"启动了"，
+#   不保证 PostgreSQL 数据库引擎"就绪了"。
+#
+# 网络隔离：
+#   compose 默认会创建一个名为 taskflow_default 的内部 bridge 网络
+#   四个容器都在这个网络里，容器间可以直接用 service 名互访，
+#   外部（腾讯云防火墙外）完全访问不到 db 和 redis。
+#
+# 数据持久化：
+#   db 和 redis 用 Docker named volume（taskflow-db-data / taskflow-redis-data）
+#   好处：
+#     1. 容器删了重建，数据卷还在
+#     2. volume 不跟容器目录绑定，可以单独备份 docker run --rm -v taskflow-db-data:/data postgres:16-alpine tar czf - /data > backup.tar.gz
+#
+# 环境变量：
+#   全部走根目录 .env 文件注入，不写死在 compose 里
+#   .env 已被 .gitignore 排除，不会入库
+#   服务器上第一次部署时手动创建：
+#     POSTGRES_PASSWORD=$(openssl rand -hex 16)
+#     JWT_SECRET=$(openssl rand -hex 64)
+#     cat > .env <<EOF
+#     POSTGRES_PASSWORD=$POSTGRES_PASSWORD
+#     JWT_SECRET=$JWT_SECRET
+#     DATABASE_URL=postgresql://postgres:$POSTGRES_PASSWORD@db:5432/taskflow?schema=public
+#     REDIS_URL=redis://redis:6379
+#     EOF
+# ============================================================================
+
+name: taskflow
+
+# 共用的顶层网络（显式声明方便排查）
+networks:
+  default:
+    name: taskflow-net
+
+# 共用的顶层数据卷（显式声明便于 docker volume ls 查看）
+volumes:
+  db-data:
+    name: taskflow-db-data
+  redis-data:
+    name: taskflow-redis-data
+
+services:
+  # =========================================================================
+  # 1. PostgreSQL
+  # =========================================================================
+  db:
+    image: postgres:16-alpine
+    container_name: taskflow-db
+    restart: unless-stopped   # 除非手动 stop，否则崩溃自动重启
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: taskflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data  # PG 数据目录，持久化
+    # 腾讯云防火墙不会放行 5432，只有 compose 网络内的容器能访问
+    # 不做 ports 映射 —— 这是生产安全的基本操作
+    healthcheck:
+      # pg_isready 是 PG 自带命令，检查数据库引擎是否接受连接
+      test: ["CMD-SHELL", "pg_isready -U postgres -d taskflow"]
+      interval: 5s       # 每 5 秒检查一次
+      timeout: 5s        # 单次检查 5 秒内必须有响应
+      retries: 5         # 连失败 5 次算 unhealthy
+      start_period: 10s  # 容器启动后 10 秒内（引擎初始化中）失败不算 unhealthy
+    networks:
+      - default
+
+  # =========================================================================
+  # 2. Redis
+  # =========================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: taskflow-redis
+    restart: unless-stopped
+    # --appendonly yes 开 AOF 持久化 —— Redis 默认是内存，容器重启数据全丢
+    # AOF 每条写命令落盘，性能略降但数据有保障（对于缓存场景已经够了）
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      # redis-cli ping 返回 PONG 就是健康
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - default
+
+  # =========================================================================
+  # 3. NestJS API
+  # =========================================================================
+  api:
+    # build.context 指向 taskflow-api 目录，Dockerfile 从那里读
+    build:
+      context: ./taskflow-api
+      dockerfile: Dockerfile
+    container_name: taskflow-api
+    restart: unless-stopped
+    # API 容器不对外暴露端口，只在 compose 网络内
+    # 只有 Nginx 反代到它
+    depends_on:
+      db:
+        condition: service_healthy    # db 健康了才启动
+      redis:
+        condition: service_healthy     # redis 健康了才启动
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: "1h"
+      CACHE_TTL: "60"
+      # PG 在 Docker 网络里默认就走 TCP，不需要 sslmode=require
+      # 但 Prisma 7+ 有时会强制 SSL，加上 disable 避免 connection refused
+    networks:
+      - default
+
+  # =========================================================================
+  # 4. Nginx + 前端静态文件（唯一对外入口）
+  # =========================================================================
+  web:
+    build:
+      context: ./taskflow-web
+      dockerfile: Dockerfile
+    container_name: taskflow-web
+    restart: unless-stopped
+    ports:
+      - "80:80"    # ⚠️ 腾讯云防火墙必须放行 80
+    depends_on:
+      - api        # api 起来了才让 web 启动（没有健康检查也够，因为 Nginx 反代失败会 502 但不会崩）
+    networks:
+      - default

@@ -1,0 +1,49 @@
+# ============================================================================
+# .dockerignore —— 构建时排除的文件（类似 .gitignore，但只给 docker build 用）
+# ============================================================================
+#
+# 作用：加速 docker build，减少上下文大小。
+# 没有 .dockerignore 的话，docker 会把整个 taskflow-api 目录（含 node_modules 2GB）
+# 打包上传，构建第一步就要卡 1-2 分钟，而且可能因 Windows 长路径报错。
+#
+# 原则：只保留 Dockerfile 构建需要的文件，其余全排除。
+
+# 本地依赖 —— Dockerfile 里会自己 npm ci，用本地的反而版本不一致
+node_modules/
+
+# 本地编译产物 —— builder 阶段会自己编译
+dist/
+*.tsbuildinfo
+
+# 本地环境变量 —— Docker 里的环境变量来自 docker-compose 的 .env 文件
+.env
+.env.*
+
+# 版本控制 / 编辑器
+.git
+.gitignore
+.dockerignore
+.vscode
+.idea
+
+# 测试（不需要进镜像）
+coverage/
+test/
+vitest.config*.ts
+
+# 脚本 / 文档
+*.md
+ARCHITECTURE.md
+CACHE_NOTES.md
+CLAUDE.md
+AGENTS.md
+
+# lint / 格式化配置
+.oxlintrc.json
+.prettierrc
+.prettierrc.json
+.editorconfig
+
+# 日志
+*.log
+npm-debug.log*

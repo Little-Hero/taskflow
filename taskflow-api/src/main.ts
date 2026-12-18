@@ -14,8 +14,19 @@ async function bootstrap() {
   // ===== 安全中间件 =====
   app.use(helmet());
 
-  // ===== CORS（开发期全开放，生产期需收紧）=====
-  app.enableCors();
+  // ===== CORS =====
+  // 生产环境：Nginx 反代 /api → 后端，浏览器视角前后端同源（都是 http://IP/），
+  // 根本没有跨域问题，所以关闭 CORS（省掉浏览器预检请求，也防被别人跨站打）。
+  // 开发环境：Vite proxy 只代理 /api，浏览器直接访问 http://localhost:3000 和 http://localhost:5173
+  // 时才需要 CORS —— 但我们开发用的是同源 proxy，实际这里 enableCors 主要服务于
+  // curl/PowerShell 脚本、Postman 等直接打后端的工具。
+  const isProd = configService.get<string>('NODE_ENV') === 'production';
+  if (!isProd) {
+    app.enableCors();
+    logger.log('CORS enabled (development)');
+  } else {
+    logger.log('CORS disabled (production — Nginx reverse proxy, same origin)');
+  }
 
   // ===== 全局管道：输入校验 + 类型转换 =====
   app.useGlobalPipes(

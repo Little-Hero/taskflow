@@ -1,0 +1,33 @@
+# ============================================================================
+# .dockerignore —— 前端构建时排除的文件
+# ============================================================================
+node_modules/
+dist/
+
+# 本地环境变量 —— 前端 Vite 的 env 可以在 build-args 里注入
+.env
+.env.*
+
+# 版本控制 / 编辑器
+.git
+.gitignore
+.vscode
+.idea
+
+# 测试（纯前端项目暂时没有，但预留）
+coverage/
+
+# 文档
+*.md
+README.md
+
+# lint / 格式化 / 编辑器
+.eslintcache
+eslint.config.ts
+.oxlintrc.json
+.prettierrc.json
+.editorconfig
+
+# 日志
+*.log
+npm-debug.log*
