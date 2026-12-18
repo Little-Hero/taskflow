@@ -32,3 +32,6 @@ coverage/
 
 # ===== 仓库重组前的备份（仅本地保留）=====
 .git-api-backup/
+
+# ===== 自动生成的 API 文档（TypeDoc 产物，仅本地保留）=====
+taskflow-api/doc/
