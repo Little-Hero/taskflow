@@ -126,8 +126,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: "1h"
       CACHE_TTL: "60"
-      # PG 在 Docker 网络里默认就走 TCP，不需要 sslmode=require
-      # 但 Prisma 7+ 有时会强制 SSL，加上 disable 避免 connection refused
+      # PG 在 Docker 内网直连，不需要 SSL：
+      # 连接串里不写 sslmode，node-postgres 默认不启用 SSL，可正常连接
     networks:
       - default
 

@@ -33,23 +33,25 @@ RUN apt-get update \
 # package.json 和 package-lock.json 只要没变，npm ci 这一层就完全复用
 COPY package.json package-lock.json ./
 
+# Prisma 相关文件必须在 npm ci 之前拷进来！
+# package.json 里有 "postinstall": "prisma generate"，npm ci 结束时会自动执行；
+# 此时如果 prisma/schema.prisma 或 prisma.config.ts 不存在，
+# Prisma CLI 会直接报错（Could not find Prisma Schema / config）并让整个构建失败。
+COPY prisma ./prisma/
+COPY prisma.config.ts ./
+
 # 用 ci 而不是 install：ci 严格按 lockfile 装，保证和你本地版本完全一致
 # --omit=dev 会跳过 devDependencies（@nestjs/cli、typescript 等），
 # 但 nest-cli 编译前还是需要 devDeps，所以 builder 阶段先全装
+# 这一步结束时会自动执行 postinstall: prisma generate（schema 已就位，可正常生成）
 RUN npm ci
 
-# 第二步：拷 Prisma schema 和迁移文件
-# prisma migrate deploy 在运行时需要 schema.prisma 和 migrations 目录
-# 如果放在运行时镜像里忘了拷，会报 "Prisma schema not found"
-COPY prisma ./prisma/
-
-# 第三步：拷业务源码 + 编译配置
+# 第二步：拷业务源码 + 编译配置
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src/
 COPY nest-cli.json ./
 
-# postinstall 会自动跑 prisma generate，生成 @prisma/client
-# 然后 nest build 把 TypeScript 编译到 dist/，可直接 node 运行
+# nest build 把 TypeScript 编译到 dist/，可直接 node 运行
 RUN npm run build
 
 # ----------------------------------------------------------------------------
@@ -71,20 +73,24 @@ RUN apt-get update \
 # tini 作为 PID 1 负责正确转发电信号，避免容器 10 秒超时被 SIGKILL 强杀
 ENTRYPOINT ["/usr/bin/tini", "--"]
 
-# 这里只拷生产依赖：--omit=dev 后 node_modules 小很多（约 150MB vs 完整 500MB）
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
-
-# 从 builder 阶段拷编译产物和 Prisma 运行时文件
-# --from=builder 是跨阶段拷贝的关键字
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
-
 # 环境变量：生产默认值，可被 docker-compose 的 .env 文件覆盖
+# 放在 npm ci 之前，让 postinstall（prisma generate）直接在 production 下执行
 ENV NODE_ENV=production \
     PORT=3000
+
+# 生产依赖：--omit=dev 后 node_modules 小很多（约 150MB vs 完整 500MB）
+# prisma 和 @prisma/client 已移到 dependencies（见 package.json）：
+#   1. postinstall 需要 prisma CLI 才能执行 prisma generate
+#   2. 运行时需要用 npx prisma migrate deploy 跑数据库迁移
+# Prisma 配置同样要在 npm ci 之前就位，否则 postinstall 直接失败
+COPY package.json package-lock.json ./
+COPY prisma ./prisma/
+COPY prisma.config.ts ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+# 从 builder 阶段只拷编译产物
+# Prisma client（node_modules/.prisma、@prisma/*）已由上面的 npm ci 在 runner 内生成，无需再拷
+COPY --from=builder /app/dist ./dist
 
 EXPOSE 3000
 
