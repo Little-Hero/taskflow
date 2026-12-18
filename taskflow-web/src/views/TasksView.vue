@@ -195,7 +195,9 @@ function handleLogout() {
             <p class="task-title" :class="{ done: task.status === 'DONE' }">
               <span>{{ task.title }}</span>
             </p>
-            <p v-if="task.description" class="task-desc">{{ task.description }}</p>
+            <p v-if="task.description" class="task-desc" :class="{ done: task.status === 'DONE' }">
+              {{ task.description }}
+            </p>
           </div>
 
           <select
@@ -361,16 +363,17 @@ function handleLogout() {
   word-break: break-word;
 }
 
-.task-title.done {
-  color: #8a919f;
-  text-decoration: line-through;
-}
-
 .task-desc {
   margin: 4px 0 0;
   font-size: 13px;
   color: #8a919f;
   word-break: break-word;
+}
+
+.task-title.done,
+.task-desc.done {
+  color: #8a919f;
+  text-decoration: line-through;
 }
 
 .status-select {
