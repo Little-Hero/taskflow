@@ -21,7 +21,15 @@ WORKDIR /app
 
 # 先拷依赖文件利用缓存
 COPY package.json package-lock.json ./
-RUN npm ci
+
+# ⚠️ 这里不能直接用 npm ci：
+# Vite 8 / Rollup 的原生二进制按平台分包（@rollup/rollup-linux-x64-gnu 等），
+# 当前 lock 文件是在 Windows 上生成的，里面缺少 Linux 平台的条目；
+# npm ci 会严格按 lock 安装 → 构建时 vite 报
+# "Cannot find native binding ... Cannot find module 'rollup-linux-x64-gnu'"。
+# （npm 已知问题：https://github.com/npm/cli/issues/4828）
+# 删掉 lock，让 npm 在 Linux 容器内按当前平台重新解析依赖，装上正确的原生包。
+RUN rm -f package-lock.json && npm install --no-audit --no-fund
 
 # 再拷源码 + 构建配置
 # 注意 index.html 必须在根目录，Vite build 时会扫描它
