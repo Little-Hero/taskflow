@@ -3,7 +3,7 @@
 版本：v1.1  
 适用对象：前端开发者 + 执行 AI + 评估 AI  
 建议文件名：`fullstack-ai-plan.md`
-当前执行阶段：阶段一；执行 AI 只做阶段一 AI 实现任务。
+当前执行阶段：阶段三（工程化与答辩）；阶段一、二已完成，详见各阶段验收清单下的执行记录。
 
 ---
 
@@ -92,11 +92,11 @@
 
 ## 4. 阶段总览
 
-| 阶段 | 周期 | 目标 | 关键交付物 |
-| :--- | :--- | :--- | :--- |
-| 阶段一：后端地基 | 第 1–2 周 | 带认证的 REST API | API 仓库、Prisma Schema、`ARCHITECTURE.md` |
-| 阶段二：全栈闭环 | 第 3–4 周 | 前端 + Redis + 部署 | 可访问 URL、`CACHE_NOTES.md`、AI 交互记录 |
-| 阶段三：工程化与答辩 | 第 5–6 周 | Docker + CI + 系统设计 | `docker-compose.yml`、CI 成功记录、`SYSTEM_DESIGN.md`、答辩记录 |
+| 阶段 | 周期 | 目标 | 关键交付物 | 状态 |
+| :--- | :--- | :--- | :--- | :--- |
+| 阶段一：后端地基 | 第 1–2 周 | 带认证的 REST API | API 仓库、Prisma Schema、`ARCHITECTURE.md` | ✅ 已完成（2026-12） |
+| 阶段二：全栈闭环 | 第 3–4 周 | 前端 + Redis + 部署 | 可访问 URL、`CACHE_NOTES.md`、AI 交互记录 | ✅ 已完成（2026-12-21） |
+| 阶段三：工程化与答辩 | 第 5–6 周 | Docker + CI + 系统设计 | `docker-compose.yml`、CI 成功记录、`SYSTEM_DESIGN.md`、答辩记录 | 🔜 未开始（Docker 部分已提前完成） |
 
 ---
 
@@ -215,12 +215,21 @@
 
 ### 6.6 验收清单
 
-- [ ] 部署 URL 可访问。
-- [ ] 注册→登录→创建任务→改状态→登出权限正确。
-- [ ] 前端至少处理加载/错误/乐观更新中的两项。
-- [ ] Redis 缓存有 key 设计、过期策略、失效说明。
-- [ ] `CACHE_NOTES.md` 能回答并发修改场景。
-- [ ] AI 交互记录显示人类在“指挥”，不是纯复制粘贴。
+- [x] 部署 URL 可访问。（腾讯云轻量服务器 + Docker Compose，公网 IP 直访）
+- [x] 注册→登录→创建任务→改状态→登出权限正确。
+- [x] 前端至少处理加载/错误/乐观更新中的两项。（三项全做了）
+- [x] Redis 缓存有 key 设计、过期策略、失效说明。
+- [x] `CACHE_NOTES.md` 能回答并发修改场景。
+- [x] AI 交互记录显示人类在"指挥"，不是纯复制粘贴。（人类手写了状态流转校验第一版、字典接口雏形，AI review 后修复）
+
+**阶段二实际执行记录（2026-12）**：
+
+- Batch 1–3：Vue 3 前端骨架、登录注册 + 任务 CRUD 联调、乐观更新 + 类型检查
+- Batch 4：Redis 缓存 Cache-Aside（key：`tasks:{userId}:p{page}:l{limit}:s{status}`，TTL 60s，写后 `delByPattern` 主动失效）
+- Batch 5：任务状态流转校验（显式流转表 `ALLOWED_TRANSITIONS`，422 兜底）+ `GET /tasks/enums` 字典接口（只返回字典不暴露流转规则，前端动态拉取）
+- Batch 6：腾讯云轻量服务器部署（多阶段 Dockerfile + docker-compose.prod.yml + healthcheck + Nginx 反代），第一个用户和任务在线上创建成功
+- 部署方案变更：原计划 Railway，因已有腾讯云/阿里云改选轻量服务器 + Docker Compose（学习价值更高，阶段三 Docker 部分提前完成）
+- `CACHE_NOTES.md` 人类改写完成并 commit（`11b2dd9`），口头闭卷测试通过（key 设计 / 主动删 vs TTL 兜底 / 并发场景）
 
 ### 6.7 评估 AI 追问清单
 
